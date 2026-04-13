@@ -71,7 +71,7 @@ for skill in $SKILLS; do
 done
 
 # ── 6. Write-touching skills reference security-auditor ───────────────────────
-WRITE_SKILLS=(plugin-dev self-improver sqlite-init sqlite-memory)
+WRITE_SKILLS=(plugin-dev self-improver sqlite-init sqlite-memory step-verifier)
 for skill in "${WRITE_SKILLS[@]}"; do
   skill_file="$ROOT/skills/$skill/SKILL.md"
   [[ -f "$skill_file" ]] || continue
@@ -205,6 +205,105 @@ if [[ -f "$ROOT/skills/sqlite-init/schema.sql" ]]; then
   pass "skills/sqlite-init/schema.sql exists"
 else
   fail "skills/sqlite-init/schema.sql missing"
+fi
+
+# ── 18. anatomy-indexer skill exists with correct namespace ──────────────────
+ANATOMY_FILE="$ROOT/skills/anatomy-indexer/SKILL.md"
+if [[ -f "$ANATOMY_FILE" ]]; then
+  pass "skill: anatomy-indexer -> skills/anatomy-indexer/SKILL.md exists"
+  if grep -q "^namespace: tpl-claude-plugin:anatomy-indexer" "$ANATOMY_FILE"; then
+    pass "skills/anatomy-indexer/SKILL.md namespace is correct"
+  else
+    fail "skills/anatomy-indexer/SKILL.md namespace mismatch (expected: tpl-claude-plugin:anatomy-indexer)"
+  fi
+else
+  fail "skill: anatomy-indexer -> skills/anatomy-indexer/SKILL.md missing"
+fi
+
+# ── 19. anatomy-indexer NOT in WRITE_SKILLS (read-only) ──────────────────────
+if printf '%s\n' "${WRITE_SKILLS[@]}" | grep -q "^anatomy-indexer$"; then
+  fail "anatomy-indexer must NOT be in WRITE_SKILLS (it is read-only)"
+else
+  pass "anatomy-indexer correctly excluded from WRITE_SKILLS"
+fi
+
+# ── 20. step-verification hook exists with required sections ──────────────────
+STEPVERIF_HOOK="$ROOT/hooks/step-verification/HOOK.md"
+if [[ -f "$STEPVERIF_HOOK" ]]; then
+  pass "hook: step-verification -> hooks/step-verification/HOOK.md exists"
+  for section in "## Trigger" "## Actions" "## Enforcement"; do
+    if grep -q "^$section" "$STEPVERIF_HOOK"; then
+      pass "hooks/step-verification/HOOK.md has section: $section"
+    else
+      fail "hooks/step-verification/HOOK.md missing section: $section"
+    fi
+  done
+else
+  fail "hook: step-verification -> hooks/step-verification/HOOK.md missing"
+fi
+
+# ── 21. step-verifier skill exists with correct namespace ─────────────────────
+STEPVERIF_SKILL="$ROOT/skills/step-verifier/SKILL.md"
+if [[ -f "$STEPVERIF_SKILL" ]]; then
+  pass "skill: step-verifier -> skills/step-verifier/SKILL.md exists"
+  if grep -q "^namespace: tpl-claude-plugin:step-verifier" "$STEPVERIF_SKILL"; then
+    pass "skills/step-verifier/SKILL.md namespace is correct"
+  else
+    fail "skills/step-verifier/SKILL.md namespace mismatch (expected: tpl-claude-plugin:step-verifier)"
+  fi
+else
+  fail "skill: step-verifier -> skills/step-verifier/SKILL.md missing"
+fi
+
+# ── 22. token-ledger skill exists with correct namespace ──────────────────────
+TOKENLEDGER_FILE="$ROOT/skills/token-ledger/SKILL.md"
+if [[ -f "$TOKENLEDGER_FILE" ]]; then
+  pass "skill: token-ledger -> skills/token-ledger/SKILL.md exists"
+  if grep -q "^namespace: tpl-claude-plugin:token-ledger" "$TOKENLEDGER_FILE"; then
+    pass "skills/token-ledger/SKILL.md namespace is correct"
+  else
+    fail "skills/token-ledger/SKILL.md namespace mismatch (expected: tpl-claude-plugin:token-ledger)"
+  fi
+else
+  fail "skill: token-ledger -> skills/token-ledger/SKILL.md missing"
+fi
+
+# ── 23. token-ledger NOT in WRITE_SKILLS (read-only) ─────────────────────────
+if printf '%s\n' "${WRITE_SKILLS[@]}" | grep -q "^token-ledger$"; then
+  fail "token-ledger must NOT be in WRITE_SKILLS (it is read-only)"
+else
+  pass "token-ledger correctly excluded from WRITE_SKILLS"
+fi
+
+# ── 24. V003 migration exists ─────────────────────────────────────────────────
+if [[ -f "$ROOT/skills/sqlite-init/migrations/V003__add_verification_log.sql" ]]; then
+  pass "migration V003__add_verification_log.sql exists"
+else
+  fail "migration V003__add_verification_log.sql missing"
+fi
+
+# ── 25. verification_log in sqlite-query allowlist ────────────────────────────
+VALIDATORS_MD="$ROOT/skills/sqlite-query/validators.md"
+if [[ -f "$VALIDATORS_MD" ]]; then
+  if grep -q "verification_log" "$VALIDATORS_MD"; then
+    pass "verification_log present in sqlite-query/validators.md allowlist"
+  else
+    fail "verification_log missing from sqlite-query/validators.md allowlist"
+  fi
+else
+  fail "skills/sqlite-query/validators.md missing"
+fi
+
+# ── 26. PROJECT_MAP.json excluded from git ────────────────────────────────────
+GITIGNORE="$ROOT/.gitignore"
+if [[ -f "$GITIGNORE" ]]; then
+  if grep -q "PROJECT_MAP.json" "$GITIGNORE"; then
+    pass ".claude-plugin/PROJECT_MAP.json is in .gitignore"
+  else
+    fail ".claude-plugin/PROJECT_MAP.json must be in .gitignore (generated at runtime)"
+  fi
+else
+  fail ".gitignore missing"
 fi
 
 # ── Summary ───────────────────────────────────────────────────────────────────
