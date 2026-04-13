@@ -43,13 +43,16 @@ skills/
   self-improver/           ← lets the plugin refactor itself
   mcp-discovery/           ← finds MCP servers at session start
   plugin-dev/              ← scaffolds new skills with /create-micro-skill
-  sqlite-init/             ← initializes the database
+  sqlite-init/             ← initializes the database and runs migrations
   sqlite-query/            ← natural language → validated SQL → JSON
   sqlite-memory/           ← typed agent memory (decisions, tasks, messages)
   sqlite-schema-manager/   ← migrations, health checks, schema inspection
+  anatomy-indexer/         ← builds PROJECT_MAP.json at session start
+  step-verifier/           ← gates agent progression behind test commands
+  token-ledger/            ← per-session token spend report by skill
 ```
 
-**Progressive disclosure** — frontmatter loads at session start (~8 tokens per skill). Body loads when a trigger fires. References load only when needed. The total context cost at session start: ~240 tokens for all 10 skills.
+**Progressive disclosure** — frontmatter loads at session start (~8 tokens per skill). Body loads when a trigger fires. References load only when needed. The total context cost at session start: ~390 tokens for all 13 skills.
 
 ### Adding a skill
 
@@ -84,14 +87,15 @@ Triggered automatically when task scope exceeds 3 files.
 
 ## Hooks
 
-Four hooks run automatically — no configuration needed:
+Four hooks run automatically. One is opt-in:
 
 | Hook | Fires on | What it does |
 |------|----------|-------------|
-| `session-start` | New session | Loads plugin config, warms skill index, runs MCP discovery, initializes SQLite |
+| `session-start` | New session | Loads plugin config, warms skill index, runs MCP discovery, initializes SQLite, builds PROJECT_MAP.json |
 | `file-write` | Every Write/Edit | Runs security-auditor; logs to audit_log |
 | `commit` | Pre-commit | Runs security-auditor + validator on structural files; logs commit to audit_log |
 | `tool-use` | Any tool call | Gates Computer Use through human confirmation |
+| `step-verification` | Agent step complete | Runs test command; blocks progression until it passes (opt-in) |
 
 Security violations are tiered: **critical** blocks the operation, **warning** requires confirmation, **info** logs silently.
 
@@ -109,11 +113,61 @@ Every agent decision, task, message, hook trigger, and security event is persist
 /db-status
 ```
 
-**Schema:** `decisions` · `tasks` · `messages` · `audit_log` · `usage_stats` · `schema_version`  
+**Schema:** `decisions` · `tasks` · `messages` · `audit_log` · `usage_stats` · `schema_version` · `verification_log`  
 **Search:** FTS5 full-text search across decisions, messages, and audit log  
 **Safety:** `audit_log` is append-only. `reviewer` and `security` agents are read-only. Destructive queries (`DROP`, `DELETE` without `WHERE`) are blocked at the skill layer.
 
 The database lives at `.claude-plugin/db/plugin.db` and is excluded from git.
+
+---
+
+## Anatomy Indexer
+
+At session start, `anatomy-indexer` walks the repo and writes `.claude-plugin/PROJECT_MAP.json` — a file/symbol index with function names, class names, and exports at their line numbers.
+
+Agents check the map before opening files. This eliminates redundant reads on large projects.
+
+```
+/map          ← rebuild the index on demand
+```
+
+The index is skipped if it's less than 1 hour old. It's excluded from git (generated at runtime).
+
+---
+
+## Step-Verification Gate
+
+After each agent step, `/gate <command>` runs a test and blocks progression until it passes.
+
+```
+/gate "pytest tests/unit -q"
+/gate "npm test"
+/gate "./tests/plugin-validator"
+```
+
+Supports three verification modes: `exit-code`, `output-contains`, `regex-match`. Results (pass/fail/timing/retries) are logged to `verification_log`.
+
+**Disabled by default.** Enable per project in `plugin.json`:
+
+```json
+"stepVerification": {
+  "enabled": true,
+  "maxRetries": 3,
+  "timeoutMs": 30000
+}
+```
+
+---
+
+## Token Ledger
+
+```
+/usage        ← current session token spend by skill
+/burn         ← alias for /usage
+/usage --save ← write report to .claude-plugin/token-ledger-<session>.md
+```
+
+Output: markdown table with invocations, input tokens, output tokens, cache hit %, error rate, and % of session total. Helps identify which skills are expensive and where cache is missing.
 
 ---
 
@@ -144,7 +198,7 @@ When no MCP server covers a needed capability, the system falls back to Computer
 ./tests/plugin-validator
 ```
 
-Checks 104 structural invariants: every skill has a `SKILL.md`, every hook has the required sections, namespaces match directory names, write-touching skills reference `security-auditor`, migration files follow naming conventions, and more.
+Checks 143 structural invariants: every skill has a `SKILL.md`, every hook has the required sections, namespaces match directory names, write-touching skills reference `security-auditor`, migration files follow naming conventions, and more.
 
 Zero tolerance — the validator exits 1 on any failure. Run it before every release.
 
@@ -158,6 +212,11 @@ Task touches 3+ files    →  /orchestrate (agent team)
 Need an external tool    →  MCP first, Computer Use as fallback
 Any write or commit      →  security-auditor runs automatically
 Plugin needs improvement →  /self-improve
+Add a skill              →  /plugin-dev:create-micro-skill
+Refresh file index       →  /map
+Verify an agent step     →  /gate <test-command>
+Check token spend        →  /usage
+Check DB health          →  /db-status
 ```
 
 ---
@@ -184,6 +243,9 @@ First session: `session-start` hook initializes the SQLite database, warms skill
 | Run a migration | `/migrate` |
 | Improve the template itself | `/self-improve` |
 | Check DB health | `/db-status` |
+| Refresh file/symbol index | `/map` |
+| Gate an agent step | `/gate <test-command>` |
+| See token spend by skill | `/usage` or `/burn` |
 | Audit recent activity | `/sq select * from audit_log order by created_at desc limit 20` |
 
 ---
