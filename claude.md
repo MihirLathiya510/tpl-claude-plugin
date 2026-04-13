@@ -1,74 +1,64 @@
-# tpl-claude-plugin Template (Official 2026 Architecture)
+# tpl-claude-plugin
 
-## Core Directive (2026)
-You are operating inside the gold-standard template for Claude Code plugins. **Always** use the full modern architecture defined here and in official Anthropic 2026 docs. Never deviate unless user explicitly requests a custom variation.
+A Claude Code plugin template with agent teams, persistent SQLite memory, MCP-first tooling, and a self-validating structure.
 
-## Mandatory Built-in Features You Must Utilize
-1. **Skills** (core primitive)
+## Built-in Components
+
+1. **Skills** — core primitive
    - Location: `skills/<kebab-name>/SKILL.md`
-   - Strict progressive disclosure: YAML frontmatter (always loaded) → body (on-demand) → references/scripts (lazy)
+   - Progressive disclosure: YAML frontmatter (always loaded) → body (on-demand) → references (lazy)
    - Namespace: `tpl-claude-plugin:<skill-name>`
-   - Micro-skills only: narrow, composable, reusable.
+   - Active skills: security-auditor, agent-team-orchestrator, computer-use-safety, self-improver, mcp-discovery, plugin-dev, sqlite-init, sqlite-query, sqlite-memory, sqlite-schema-manager
 
-2. **Agent Teams** (preferred over single agents)
-   - Use native Agent Teams (Opus 4.6+) for any task > 3 files or any refactoring.
-   - Predefined roles in `agents/`: Planner, Coder, Reviewer, Security, Tester.
-   - Always coordinate via shared task list + inter-agent channels.
-   - Trigger: `agent-team-orchestrator` skill.
+2. **Agent Teams**
+   - Use for any task touching > 3 files or any refactoring.
+   - Roles in `agents/`: Planner, Coder, Reviewer, Security, Tester.
+   - Trigger: `agent-team-orchestrator` skill or `/orchestrate`.
 
 3. **MCP-First Tooling**
-   - Prefer MCP servers (dynamic discovery via `.mcp.json`).
-   - Fallback only to Computer Use when no MCP exists.
-   - See `mcp/` and `skills/mcp-discovery/`.
+   - Prefer MCP servers (discovery via `.mcp.json`).
+   - Fallback to Computer Use only when no MCP covers the capability.
 
 4. **Computer Use**
    - Always route through `computer-use-safety` skill.
-   - Require human confirmation for screenshots/actions.
-   - Sandbox/Docker pattern recommended.
+   - Human confirmation required. 30s timeout. Sandbox recommended.
 
 5. **Hooks**
-   - `hooks/<event>/HOOK.md` for file-write, commit, tool-use, session-start.
-   - Automatic security + style enforcement.
+   - `hooks/<event>/HOOK.md` for: `file-write`, `commit`, `tool-use`, `session-start`.
+   - Security-auditor runs automatically on every write and commit.
+   - SQLite audit_log is written on every hook trigger and commit.
 
-6. **Commands**
-   - Unified with skills (slash commands auto-linked).
+6. **SQLite Memory**
+   - DB at `.claude-plugin/db/plugin.db` (excluded from git).
+   - Schema: decisions, tasks, messages, audit_log, usage_stats, schema_version.
+   - FTS5 search on decisions, messages, audit_log.
+   - Migrations in `skills/sqlite-init/migrations/` (V[N]__description.sql).
+   - Reviewer and Security agents are read-only. audit_log is append-only.
 
-7. **plugin.json + Marketplace**
-   - Keep `.claude-plugin/plugin.json` updated with capabilities, install profiles, MCP dependencies.
-   - Semantic versioning only.
+7. **plugin.json**
+   - Source of truth for all capabilities. Keep in sync with files on disk.
+   - Semantic versioning only. Validator enforces this.
 
-## Decision Tree (Use This)
-- Simple change (1 file) → single Skill
-- Complex / multi-file → spawn Agent Team via orchestrator
-- External tool needed → MCP first, then Computer Use (via safety skill)
-- Any write/commit → security-auditor hook MUST run
-- Plugin itself needs improvement → use self-improver skill
+## Decision Tree
 
-## Token & Context Best Practices
-- Never load full skill body until trigger matches frontmatter.
-- Keep this CLAUDE.md lightweight; heavy context lives in skills/agents/.
-- Budget: <8k tokens for context in most sessions.
+- 1 file change → single Skill
+- 3+ files or refactor → `/orchestrate` (Agent Team)
+- External tool needed → MCP first, Computer Use as fallback
+- Any write or commit → security-auditor runs automatically
+- Plugin needs improvement → `/self-improve`
+- Add a skill → `/plugin-dev:create-micro-skill`
+- Check DB health → `/db-status`
 
-## Safety & Compliance (Non-Negotiable)
-- Every change runs security-auditor + hooks.
+## Constraints
+
+- Every write/commit triggers security-auditor. No exceptions.
 - Computer Use always has human-in-the-loop.
-- Tests in `tests/` must pass before release.
+- `tests/plugin-validator` must pass before any release.
+- Skill frontmatter is always loaded; never put heavy context there.
+- Context budget: < 8k tokens per session.
 
-## Self-Improvement Loop
-- Use `self-improver` skill to let me refactor this template itself when needed.
+## Compatibility
 
-## How to Extend / Build New Plugins
-1. Copy a skill folder or run `/plugin-dev:create-micro-skill`
-2. Update plugin.json capabilities
-3. Test: `claude-code --plugin-dir .` or run `tests/plugin-validator`
-4. For marketplace: use install profiles in plugin.json
-
-## Version & Compatibility
-- Built for Claude Opus 4.6 / Sonnet 4.5+ (Agent Teams, MCP, Computer Use 2025-11-24 baseline)
-- Fully compatible with VS Code extension, CLI, and Cowork.
-- Current date: April 2026 – stay cutting-edge.
-
-You now have complete 2026 context. Begin every response with:  
-**"Using tpl-claude-plugin 2026 architecture..."**
-
-When user asks for a feature, immediately propose a plan that uses **Agent Teams + MCP + safety hooks** wherever appropriate.
+- Claude Sonnet 4.6 / Opus 4.6+
+- VS Code extension, CLI, Cowork
+- SQLite 3.38+ (JSON1 + FTS5 built-in)
