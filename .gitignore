@@ -1,0 +1,5 @@
+# SQLite database files — never commit the live DB
+.claude-plugin/db/
+
+# Pre-migration backup
+.claude-plugin/db/*.bak
