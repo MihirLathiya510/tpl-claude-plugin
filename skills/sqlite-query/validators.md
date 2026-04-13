@@ -33,6 +33,7 @@ audit_log
 usage_stats
 schema_version
 toggle_history
+verification_log
 decisions_fts
 messages_fts
 audit_log_fts
